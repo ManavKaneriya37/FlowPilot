@@ -4,6 +4,8 @@ import cors from "cors";
 
 //routes
 import healthRoutes from "./routes/health.routes.js";
+import dbTestRoutes from "./routes/db-test.routes.js";
+import taskRoutes from "./routes/tasks.routes.js";
 
 //middlewares
 import notFoundHandler from "./middlewares/not-found.middleware.js";
@@ -16,9 +18,12 @@ app.get("/", (req, res) => {
   res.send("Welcome to FlowPilot API");
 });
 
+// API Routes
 app.use("/api/health", healthRoutes);
+app.use("/api/db-test", dbTestRoutes);
+app.use("/api/tasks", taskRoutes);
+
 app.use(notFoundHandler);
 app.use(errorHandler);
-
 
 export default app;
