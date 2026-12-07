@@ -6,7 +6,8 @@ import cors from "cors";
 import healthRoutes from "./routes/health.routes.js";
 import dbTestRoutes from "./routes/db-test.routes.js";
 import taskRoutes from "./routes/tasks.routes.js";
-import workspaceRoutes from "./routes/workspace.routes.js"
+import workspaceRoutes from "./routes/workspace.routes.js";
+import authRoutes from "./routes/auth.routes.js";
 
 //middlewares
 import notFoundHandler from "./middlewares/not-found.middleware.js";
@@ -24,6 +25,7 @@ app.use("/api/health", healthRoutes);
 app.use("/api/db-test", dbTestRoutes);
 app.use("/api/tasks", taskRoutes);
 app.use("/api/workspaces", workspaceRoutes);
+app.use("/api/auth", authRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
