@@ -54,3 +54,16 @@ export const loginUser = async (email: string, password: string) => {
     token,
   };
 };
+
+export const getUserById = async (userId: number) => {
+  const result = await pool.query(
+    `
+    SELECT id, name, email
+    FROM users
+    WHERE id = $1
+  `,
+    [userId],
+  );
+
+  return result.rows[0] ?? null;
+};

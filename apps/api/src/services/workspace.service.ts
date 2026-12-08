@@ -37,7 +37,7 @@ export const createWorkspace = async (name: string, userId: number) => {
   }
 };
 
-export const getUserWorkspace = async (userId: number) => {
+export const getUserWorkspaces = async (userId: number) => {
   const result = await pool.query(
     `
             SELECT
