@@ -1,7 +1,7 @@
 import { Router } from "express";
 const router = Router();
 
-import { loginUser, registerUser } from "../services/auth.service";
+import { getUserById, loginUser, registerUser } from "../services/auth.service";
 import authMiddleware, { AuthRequest } from "../middlewares/auth.middleware";
 
 router.post("/register", async (req, res, next) => {
@@ -89,6 +89,28 @@ router.post("/login", async (req, res, next) => {
         user: user.user,
         token: user.token,
       },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/me", authMiddleware, async (req, res, next) => {
+  try {
+    const authReq = req as AuthRequest;
+
+    const user = await getUserById(authReq.userId!);
+
+    if (!user) {
+      return res.status(404).json({
+        status: "error",
+        message: "User not found",
+      });
+    }
+
+    res.status(200).json({
+      status: "success",
+      data: user,
     });
   } catch (error) {
     next(error);

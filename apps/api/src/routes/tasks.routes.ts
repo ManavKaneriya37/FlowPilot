@@ -1,28 +1,34 @@
 import { Router } from "express";
 import {
-  getTasks,
   createTask,
-  getTaskById,
   updateTask,
   deleteTask,
   getWorkspaceTasks,
+  getUserTasks,
+  getUserTaskById,
 } from "../services/task.service.js";
-import { isWorkspaceMember } from "../services/workspace.service.js";
-import { workerData } from "node:worker_threads";
+import {
+  isWorkspaceMember,
+  getWorkspaceMemberRole,
+} from "../services/workspace.service.js";
+import authMiddleware, { AuthRequest } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
-router.get("/", async (req, res, next) => {
+router.get("/", authMiddleware, async (req: AuthRequest, res, next) => {
   try {
-    const page = Number(req.query.page ?? 1);
-    const limit = Number(req.query.limit ?? 10);
-    const status = req.query.status as string | undefined;
+    const userId = req.userId!;
+
+    const page = Number(req.query.page) || 1;
+    const limit = Number(req.query.limit) || 10;
+    const status = req.query.status;
 
     if (
       !Number.isInteger(page) ||
+      page <= 0 ||
       !Number.isInteger(limit) ||
-      page < 1 ||
-      limit < 1
+      limit <= 0 ||
+      limit > 100
     ) {
       return res.status(400).json({
         status: "error",
@@ -32,7 +38,8 @@ router.get("/", async (req, res, next) => {
 
     if (
       status !== undefined &&
-      !["pending", "in_progress", "completed"].includes(status)
+      (typeof status !== "string" ||
+        !["pending", "in_progress", "completed"].includes(status))
     ) {
       return res.status(400).json({
         status: "error",
@@ -40,33 +47,51 @@ router.get("/", async (req, res, next) => {
       });
     }
 
-    const result = await getTasks(page, limit, status);
-
-    const totalPages = Math.ceil(result.totalTasks / limit);
+    const result = await getUserTasks(
+      userId,
+      page,
+      limit,
+      typeof status === "string" ? status : undefined,
+    );
 
     res.status(200).json({
       status: "success",
-      data: result.tasks,
       pagination: {
-        currentPage: page,
+        page,
         limit,
         totalTasks: result.totalTasks,
-        totalPages,
+        totalPages: Math.ceil(result.totalTasks / limit),
       },
+      data: result.tasks,
     });
   } catch (error) {
     next(error);
   }
 });
 
-router.post("/", async (req, res, next) => {
+router.post("/", authMiddleware, async (req: AuthRequest, res, next) => {
   try {
-    const { title, description } = req.body;
+    const { title, workspaceId, description } = req.body;
 
-    if (typeof title != "string" || title.trim().length === 0) {
+    if (
+      typeof title !== "string" ||
+      !title.trim() ||
+      title.trim().length > 200
+    ) {
       return res.status(400).json({
         status: "error",
-        message: "Title is required",
+        message: "Title must contain 1–200 characters",
+      });
+    }
+
+    if (
+      typeof workspaceId !== "number" ||
+      !Number.isInteger(workspaceId) ||
+      workspaceId <= 0
+    ) {
+      return res.status(400).json({
+        status: "error",
+        message: "Invalid workspace id",
       });
     }
 
@@ -81,10 +106,22 @@ router.post("/", async (req, res, next) => {
       });
     }
 
-    const task = await createTask(title.trim(), description ?? undefined);
+    const task = await createTask(
+      title.trim(),
+      workspaceId,
+      req.userId!,
+      description ?? undefined,
+    );
+
+    if (!task) {
+      return res.status(403).json({
+        status: "error",
+        message: "You don't have access to this workspace",
+      });
+    }
 
     res.status(201).json({
-      status: "status",
+      status: "success",
       message: "Task created successfully",
       data: task,
     });
@@ -93,9 +130,10 @@ router.post("/", async (req, res, next) => {
   }
 });
 
-router.get("/:id", async (req, res, next) => {
+router.get("/:id", authMiddleware, async (req: AuthRequest, res, next) => {
   try {
     const id = Number(req.params.id);
+    const userId = req.userId!;
 
     if (!Number.isInteger(id) || id <= 0) {
       return res.status(400).json({
@@ -104,7 +142,8 @@ router.get("/:id", async (req, res, next) => {
       });
     }
 
-    const task = await getTaskById(id);
+    // Retrieve task
+    const task = await getUserTaskById(id, userId);
 
     if (!task) {
       return res.status(404).json({
@@ -122,17 +161,12 @@ router.get("/:id", async (req, res, next) => {
   }
 });
 
-router.patch("/:id", async (req, res, next) => {
+router.patch("/:id", authMiddleware, async (req: AuthRequest, res, next) => {
   try {
     const id = Number(req.params.id);
-    const { title, description, status } = req.body;
+    const userId = req.userId!;
 
-    if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({
-        status: "error",
-        message: "Invalid task ID",
-      });
-    }
+    const { title, description, status } = req.body;
 
     if (
       title === undefined &&
@@ -141,17 +175,25 @@ router.patch("/:id", async (req, res, next) => {
     ) {
       return res.status(400).json({
         status: "error",
-        message: "At least one field is required",
+        message: "At least one field is required to update the task",
+      });
+    }
+
+    // Validate task ID
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        status: "error",
+        message: "Invalid task ID",
       });
     }
 
     if (
       title !== undefined &&
-      (typeof title !== "string" || title.trim().length === 0)
+      (typeof title !== "string" || !title.trim() || title.trim().length > 200)
     ) {
       return res.status(400).json({
         status: "error",
-        message: "Title must be a non-empty string",
+        message: "Title must contain 1–200 characters",
       });
     }
 
@@ -168,86 +210,6 @@ router.patch("/:id", async (req, res, next) => {
 
     if (
       status !== undefined &&
-      !["pending", "in_progress", "completed"].includes(status)
-    ) {
-      return res.status(400).json({
-        status: "error",
-        message: "Invalid task status",
-      });
-    }
-
-    const task = await updateTask(id, title?.trim(), description, status);
-
-    if (!task) {
-      return res.status(404).json({
-        status: "error",
-        message: "Task not found",
-      });
-    }
-
-    res.status(200).json({
-      status: "success",
-      message: "Task updated successfully",
-      data: task,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.delete("/:id", async (req, res, next) => {
-  try {
-    const id = Number(req.params.id);
-
-    if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({
-        status: "error",
-        message: "Invalid task ID",
-      });
-    }
-
-    const task = await deleteTask(id);
-
-    if (!task) {
-      return res.status(404).json({
-        status: "error",
-        message: "Task not found",
-      });
-    }
-
-    res.status(200).json({
-      status: "success",
-      message: "Task deleted successfully",
-      data: task,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.get("/workspace/:workspaceId", async (req, res, next) => {
-  try {
-    const workspaceId = Number(req.params.workspaceId);
-    const userId = Number(req.query.userId)
-    const { status } = req.query;
-
-    if (!Number.isInteger(workspaceId) || workspaceId <= 1) {
-      return res.status(400).json({
-        status: "error",
-        message: "Valid workspace ID is required",
-      });
-    }
-
-    if(!Number.isInteger(userId) || userId <= 0)
-    {
-      return res.status(400).json({
-        status: "error",
-        message: "Valid user ID is required"
-      })
-    }
-
-    if (
-      status !== undefined &&
       (typeof status !== "string" ||
         !["pending", "in_progress", "completed"].includes(status))
     ) {
@@ -257,29 +219,143 @@ router.get("/workspace/:workspaceId", async (req, res, next) => {
       });
     }
 
-    const isMember = await isWorkspaceMember(userId, workspaceId);
-
-    if(!isMember)
-    {
-      return res.status(403).json({
-        status: "error",
-        message: "You don't have access to this workspace"
-      })
-    }
-
-    const tasks = await getWorkspaceTasks(
-      workspaceId,
-      typeof status === "string" ? status : undefined,
+    const updatedTask = await updateTask(
+      id,
+      userId,
+      title?.trim(),
+      description,
+      status,
     );
+
+    if (!updatedTask) {
+      return res.status(404).json({
+        status: "error",
+        message: "Task not found",
+      });
+    }
 
     res.status(200).json({
       status: "success",
-      total: tasks.length,
-      data: tasks,
+      message: "Task updated successfully",
+      data: updatedTask,
     });
   } catch (error) {
     next(error);
   }
 });
+
+router.delete("/:id", authMiddleware, async (req: AuthRequest, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const userId = req.userId!;
+
+    // Validate task ID
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        status: "error",
+        message: "Invalid task ID",
+      });
+    }
+
+    const deletedTask = await deleteTask(id, userId);
+
+    if (!deletedTask) {
+      return res.status(404).json({
+        status: "error",
+        message: "Task not found or you don't have permission to delete it",
+      });
+    }
+
+    res.status(200).json({
+      status: "success",
+      message: "Task deleted successfully",
+      data: deletedTask,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get(
+  "/workspace/:workspaceId",
+  authMiddleware,
+  async (req: AuthRequest, res, next) => {
+    try {
+      const workspaceId = Number(req.params.workspaceId);
+      const userId = req.userId!;
+      const { status } = req.query;
+
+      const page = Number(req.query.page) || 1;
+      const limit = Number(req.query.limit) || 10;
+
+      if (
+        !Number.isInteger(page) ||
+        page <= 0 ||
+        !Number.isInteger(limit) ||
+        limit <= 0 ||
+        limit > 100
+      ) {
+        return res.status(400).json({
+          status: "error",
+          message: "Invalid pagination parameters",
+        });
+      }
+
+      if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
+        return res.status(400).json({
+          status: "error",
+          message: "Valid workspace ID is required",
+        });
+      }
+
+      if (!Number.isInteger(userId) || userId <= 0) {
+        return res.status(400).json({
+          status: "error",
+          message: "Valid user ID is required",
+        });
+      }
+
+      if (
+        status !== undefined &&
+        (typeof status !== "string" ||
+          !["pending", "in_progress", "completed"].includes(status))
+      ) {
+        return res.status(400).json({
+          status: "error",
+          message: "Invalid task status",
+        });
+      }
+
+      const isMember = await isWorkspaceMember(userId, workspaceId);
+
+      if (!isMember) {
+        return res.status(403).json({
+          status: "error",
+          message: "You don't have access to this workspace",
+        });
+      }
+
+      const result = await getWorkspaceTasks(
+        workspaceId,
+        page,
+        limit,
+        typeof status === "string" ? status : undefined,
+      );
+
+      res.status(200).json({
+        status: "success",
+        pagination: {
+          page,
+          limit,
+          totalTasks: result.totalTasks,
+          totalPages: Math.ceil(result.totalTasks / limit),
+        },
+        data: result.tasks,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 
 export default router;

@@ -3,7 +3,7 @@ const router = Router();
 import {
   addWorkspaceMember,
   createWorkspace,
-  getUserWorkspace,
+  getUserWorkspaces,
   getWorkspaceMembers,
   isWorkspaceMember,
   removeWorkspaceMember,
@@ -11,22 +11,17 @@ import {
   getWorkspaceMemberRole,
 } from "../services/workspace.service";
 
+import authMiddleware, { AuthRequest } from "../middlewares/auth.middleware.js";
 
-router.post("/", async (req, res, next) => {
+router.post("/", authMiddleware, async (req: AuthRequest, res, next) => {
   try {
-    const { name, userId } = req.body;
+    const { name } = req.body;
+    const userId = req.userId!;
 
     if (typeof name !== "string" || name.trim().length === 0) {
       return res.status(400).json({
         status: "error",
         message: "Workspace name is required",
-      });
-    }
-
-    if (!Number.isInteger(userId) || userId <= 0) {
-      return res.status(400).json({
-        status: "error",
-        message: "Valid user ID is required.",
       });
     }
 
@@ -42,33 +37,10 @@ router.post("/", async (req, res, next) => {
   }
 });
 
-router.get("/user/:userId", async (req, res, next) => {
-  try {
-    const userId = Number(req.params.userId);
-
-    if (!Number.isInteger(userId) || userId <= 0) {
-      return res.status(500).json({
-        status: "error",
-        message: "Valid user ID is required",
-      });
-    }
-
-    const workspaces = await getUserWorkspace(userId);
-
-    res.status(200).json({
-      status: "success",
-      total: workspaces.length,
-      data: workspaces,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.get("/:workspaceId/members", async (req, res, next) => {
+router.get("/:workspaceId/members", authMiddleware, async (req: AuthRequest, res, next) => {
   try {
     const workspaceId = Number(req.params.workspaceId);
-    const userId = Number(req.query.userId);
+    const userId = req.userId!;
 
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
       return res.status(400).json({
@@ -105,71 +77,74 @@ router.get("/:workspaceId/members", async (req, res, next) => {
   }
 });
 
-router.post("/:workspaceId/members", async (req, res, next) => {
-  try {
-    const workspaceId = Number(req.params.workspaceId);
-    const { userId, newUserId, role } = req.body;
+router.post(
+  "/:workspaceId/members",
+  authMiddleware,
+  async (req: AuthRequest, res, next) => {
+    try {
+      const workspaceId = Number(req.params.workspaceId);
+      const { newUserId, role } = req.body;
+      const userId = req.userId!;
 
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
-      return res.status(400).json({
-        status: "error",
-        message: "Invalid workspace ID",
+      if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
+        return res.status(400).json({
+          status: "error",
+          message: "Invalid workspace ID",
+        });
+      }
+
+      if (
+        !Number.isInteger(userId) ||
+        userId <= 0 ||
+        !Number.isInteger(newUserId) ||
+        newUserId <= 0
+      ) {
+        return res.status(400).json({
+          status: "error",
+          message: "Valid user ID are required",
+        });
+      }
+
+      if (!["admin", "member"].includes(role)) {
+        return res.status(400).json({
+          status: "error",
+          message: "Role must be admin or member",
+        });
+      }
+
+      const requesterRole = await getWorkspaceMemberRole(userId, workspaceId);
+
+      if (!["owner", "admin"].includes(requesterRole)) {
+        return res.status(403).json({
+          status: "error",
+          message: "You are not allowed to add members",
+        });
+      }
+
+      const newMember = await addWorkspaceMember(workspaceId, newUserId, role);
+
+      res.status(201).json({
+        status: "success",
+        message: "Member added successfully",
+        data: newMember,
       });
+    } catch (error) {
+      next(error);
     }
+  },
+);
 
-    if (
-      !Number.isInteger(userId) ||
-      userId <= 0 ||
-      !Number.isInteger(newUserId) ||
-      newUserId <= 0
-    ) {
-      return res.status(400).json({
-        status: "error",
-        message: "Valid user ID are required",
-      });
-    }
-
-    if (!["admin", "member"].includes(role)) {
-      return res.status(400).json({
-        status: "error",
-        message: "Role must be admin or member",
-      });
-    }
-
-    const requesterRole = await getWorkspaceMemberRole(userId, workspaceId);
-
-    if (!["owner", "admin"].includes(requesterRole)) {
-      return res.status(403).json({
-        status: "error",
-        message: "You are not allowed to add members",
-      });
-    }
-
-    const newMember = await addWorkspaceMember(workspaceId, newUserId, role);
-
-    res.status(201).json({
-      status: "success",
-      message: "Member added successfully",
-      data: newMember,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.delete("/:workspaceId/members/:memberUserId", async (req, res, next) => {
+router.delete("/:workspaceId/members/:memberUserId", authMiddleware, async (req: AuthRequest, res, next) => {
   try {
     const workspaceId = Number(req.params.workspaceId);
     const memberUserId = Number(req.params.memberUserId);
-    const requesterId = Number(req.query.userId);
+    const requesterId = req.userId!;
 
     if (
       !Number.isInteger(workspaceId) ||
       workspaceId <= 0 ||
       !Number.isInteger(memberUserId) ||
-      memberUserId <= 0 ||
-      !Number.isInteger(requesterId) ||
-      requesterId <= 0
+      memberUserId <= 0
     ) {
       return res.status(400).json({
         status: "error",
@@ -233,21 +208,19 @@ router.delete("/:workspaceId/members/:memberUserId", async (req, res, next) => {
 });
 
 router.patch(
-  "/:workspaceId/members/:memberUserId/role",
-  async (req, res, next) => {
+  "/:workspaceId/members/:memberUserId/role", authMiddleware,
+  async (req: AuthRequest, res, next) => {
     try {
       const workspaceId = Number(req.params.workspaceId);
       const memberUserId = Number(req.params.memberUserId);
-      const requesterId = Number(req.query.userId);
+      const requesterId = req.userId!;
       const { role } = req.body;
 
       if (
         !Number.isInteger(workspaceId) ||
         workspaceId <= 0 ||
         !Number.isInteger(memberUserId) ||
-        memberUserId <= 0 ||
-        !Number.isInteger(requesterId) ||
-        requesterId <= 0
+        memberUserId <= 0
       ) {
         return res.status(400).json({
           status: "error",
@@ -297,5 +270,21 @@ router.patch(
     }
   },
 );
+
+router.get("/mine", authMiddleware, async (req: AuthRequest, res, next) => {
+  try {
+    const userId = req.userId!;
+
+    const workspaces = await getUserWorkspaces(userId);
+
+    res.status(200).json({
+      status: "success",
+      total: workspaces.length,
+      data: workspaces,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 
 export default router;
