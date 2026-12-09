@@ -5,8 +5,11 @@ export const getUserTasks = async (
   page: number,
   limit: number,
   status?: string,
+  search?: string,
 ) => {
   const offset = (page - 1) * limit;
+
+  const searchTerm = search?.trim() || null;
 
   const [tasksResult, countResult] = await Promise.all([
     pool.query(
@@ -16,9 +19,10 @@ export const getUserTasks = async (
          ON t.workspace_id = wm.workspace_id
        WHERE wm.user_id = $1
          AND ($2::text IS NULL OR t.status = $2)
+         AND ($3::text IS NULL OR t.title ILIKE '%' || $3 || '%')
        ORDER BY t.created_at DESC, t.id DESC
-       LIMIT $3 OFFSET $4`,
-      [userId, status ?? null, limit, offset],
+       LIMIT $4 OFFSET $5`,
+      [userId, status ?? null, searchTerm, limit, offset],
     ),
 
     pool.query(
@@ -27,8 +31,9 @@ export const getUserTasks = async (
        INNER JOIN workspace_members wm
          ON t.workspace_id = wm.workspace_id
        WHERE wm.user_id = $1
-         AND ($2::text IS NULL OR t.status = $2)`,
-      [userId, status ?? null],
+         AND ($2::text IS NULL OR t.status = $2)
+         AND ($3::text IS NULL OR t.title ILIKE '%' || $3 || '%')`,
+      [userId, status ?? null, searchTerm],
     ),
   ]);
 
