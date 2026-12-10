@@ -6,6 +6,9 @@ import DashboardPage from "./pages/dashboard/DashboardPage";
 import NotFoundPage from "./pages/PageNotFound";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import DashboardLayout from "./layouts/DashboardLayout";
+import TasksPage from "./pages/dashboard/TasksPage";
+import WorkspacesPage from "./pages/dashboard/WorkspacePage";
+import WorkspaceDetailsPage from "./pages/dashboard/WorkspaceDetailsPage";
 
 function App() {
   return (
@@ -18,6 +21,12 @@ function App() {
       <Route element={<ProtectedRoute />}>
         <Route element={<DashboardLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/tasks" element={<TasksPage />} />
+          <Route path="/workspaces" element={<WorkspacesPage />} />
+          <Route
+            path="/workspaces/:workspaceId"
+            element={<WorkspaceDetailsPage />}
+          />
         </Route>
       </Route>
 
