@@ -57,6 +57,26 @@ export const getUserWorkspaces = async (userId: number) => {
   return result.rows;
 };
 
+export const getWorkspaceById = async (workspaceId: number, userId: number) => {
+  const result = await pool.query(
+    `
+      SELECT
+        w.id,
+        w.name,
+        w.created_at,
+        wm.role
+      FROM workspaces w
+      INNER JOIN workspace_members wm
+        ON w.id = wm.workspace_id
+      WHERE w.id = $1
+        AND wm.user_id = $2
+    `,
+    [workspaceId, userId],
+  );
+
+  return result.rows[0] ?? null;
+};
+
 export const isWorkspaceMember = async (
   userId: number,
   workspaceId: number,

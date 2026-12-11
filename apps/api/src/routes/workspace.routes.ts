@@ -9,73 +9,70 @@ import {
   removeWorkspaceMember,
   updateWorkspaceMemberRole,
   getWorkspaceMemberRole,
+  getWorkspaceById,
 } from "../services/workspace.service";
 
 import authMiddleware, { AuthRequest } from "../middlewares/auth.middleware.js";
 
-router.post("/", authMiddleware, async (req: AuthRequest, res, next) => {
+router.get("/mine", authMiddleware, async (req: AuthRequest, res, next) => {
   try {
-    const { name } = req.body;
     const userId = req.userId!;
 
-    if (typeof name !== "string" || name.trim().length === 0) {
-      return res.status(400).json({
-        status: "error",
-        message: "Workspace name is required",
-      });
-    }
-
-    const workspace = await createWorkspace(name.trim(), userId);
-
-    res.status(201).json({
-      status: "success",
-      message: "Workspace created successfully",
-      data: workspace,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.get("/:workspaceId/members", authMiddleware, async (req: AuthRequest, res, next) => {
-  try {
-    const workspaceId = Number(req.params.workspaceId);
-    const userId = req.userId!;
-
-    if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
-      return res.status(400).json({
-        status: "error",
-        message: "Invalid workspace ID",
-      });
-    }
-
-    if (!Number.isInteger(userId) || userId <= 0) {
-      return res.status(400).json({
-        status: "error",
-        message: "Invalid user ID",
-      });
-    }
-
-    const isMember = await isWorkspaceMember(userId, workspaceId);
-
-    if (!isMember) {
-      return res.status(403).json({
-        status: "error",
-        message: "You don't have access to this workspace",
-      });
-    }
-
-    const members = await getWorkspaceMembers(workspaceId);
+    const workspaces = await getUserWorkspaces(userId);
 
     res.status(200).json({
       status: "success",
-      total: members.length,
-      data: members,
+      total: workspaces.length,
+      data: workspaces,
     });
   } catch (error) {
     next(error);
   }
 });
+
+router.get(
+  "/:workspaceId/members",
+  authMiddleware,
+  async (req: AuthRequest, res, next) => {
+    try {
+      const workspaceId = Number(req.params.workspaceId);
+      const userId = req.userId!;
+
+      if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
+        return res.status(400).json({
+          status: "error",
+          message: "Invalid workspace ID",
+        });
+      }
+
+      if (!Number.isInteger(userId) || userId <= 0) {
+        return res.status(400).json({
+          status: "error",
+          message: "Invalid user ID",
+        });
+      }
+
+      const isMember = await isWorkspaceMember(userId, workspaceId);
+
+      if (!isMember) {
+        return res.status(403).json({
+          status: "error",
+          message: "You don't have access to this workspace",
+        });
+      }
+
+      const members = await getWorkspaceMembers(workspaceId);
+
+      res.status(200).json({
+        status: "success",
+        total: members.length,
+        data: members,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 
 router.post(
   "/:workspaceId/members",
@@ -134,81 +131,144 @@ router.post(
   },
 );
 
-router.delete("/:workspaceId/members/:memberUserId", authMiddleware, async (req: AuthRequest, res, next) => {
-  try {
-    const workspaceId = Number(req.params.workspaceId);
-    const memberUserId = Number(req.params.memberUserId);
-    const requesterId = req.userId!;
+router.get(
+  "/:workspaceId",
+  authMiddleware,
+  async (req: AuthRequest, res, next) => {
+    try {
+      const workspaceId = Number(req.params.workspaceId);
+      const userId = req.userId!;
 
-    if (
-      !Number.isInteger(workspaceId) ||
-      workspaceId <= 0 ||
-      !Number.isInteger(memberUserId) ||
-      memberUserId <= 0
-    ) {
-      return res.status(400).json({
-        status: "error",
-        message: "Valid IDs are required",
-      });
-    }
-
-    if (requesterId === memberUserId) {
-      return res.status(400).json({
-        status: "error",
-        message: "You cannot remove yourself",
-      });
-    }
-
-    const requesterRole = await getWorkspaceMemberRole(
-      requesterId,
-      workspaceId,
-    );
-
-    if (!["owner", "admin"].includes(requesterRole)) {
-      return res.status(403).json({
-        status: "error",
-        message: "You are not allowed to remove members",
-      });
-    }
-
-    if (requesterRole === "admin") {
-      const targetRole = await getWorkspaceMemberRole(
-        memberUserId,
-        workspaceId,
-      );
-
-      if (targetRole !== "member") {
-        return res.status(403).json({
+      if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
+        return res.status(400).json({
           status: "error",
-          message: "Admins can only remove regular members",
+          message: "Invalid workspace ID",
         });
       }
+
+      const workspace = await getWorkspaceById(workspaceId, userId);
+
+      if (!workspace) {
+        return res.status(404).json({
+          status: "error",
+          message: "Workspace not found",
+        });
+      }
+
+      res.status(200).json({
+        status: "success",
+        data: workspace,
+      });
+    } catch (error) {
+      next(error);
     }
+  },
+);
 
-    const removedMember = await removeWorkspaceMember(
-      workspaceId,
-      memberUserId,
-    );
+router.post("/", authMiddleware, async (req: AuthRequest, res, next) => {
+  try {
+    const { name } = req.body;
+    const userId = req.userId!;
 
-    if (!removedMember) {
-      return res.status(404).json({
+    if (typeof name !== "string" || name.trim().length === 0) {
+      return res.status(400).json({
         status: "error",
-        message: "Workspace member not found",
+        message: "Workspace name is required",
       });
     }
 
-    res.status(200).json({
+    const workspace = await createWorkspace(name.trim(), userId);
+
+    res.status(201).json({
       status: "success",
-      message: "Member removed successfully",
-      data: removedMember,
+      message: "Workspace created successfully",
+      data: workspace,
     });
   } catch (error) {
     next(error);
   }
 });
 
+router.delete(
+  "/:workspaceId/members/:memberUserId",
+  authMiddleware,
+  async (req: AuthRequest, res, next) => {
+    try {
+      const workspaceId = Number(req.params.workspaceId);
+      const memberUserId = Number(req.params.memberUserId);
+      const requesterId = req.userId!;
+
+      if (
+        !Number.isInteger(workspaceId) ||
+        workspaceId <= 0 ||
+        !Number.isInteger(memberUserId) ||
+        memberUserId <= 0
+      ) {
+        return res.status(400).json({
+          status: "error",
+          message: "Valid IDs are required",
+        });
+      }
+
+      if (requesterId === memberUserId) {
+        return res.status(400).json({
+          status: "error",
+          message: "You cannot remove yourself",
+        });
+      }
+
+      const requesterRole = await getWorkspaceMemberRole(
+        requesterId,
+        workspaceId,
+      );
+
+      if (!["owner", "admin"].includes(requesterRole)) {
+        return res.status(403).json({
+          status: "error",
+          message: "You are not allowed to remove members",
+        });
+      }
+
+      if (requesterRole === "admin") {
+        const targetRole = await getWorkspaceMemberRole(
+          memberUserId,
+          workspaceId,
+        );
+
+        if (targetRole !== "member") {
+          return res.status(403).json({
+            status: "error",
+            message: "Admins can only remove regular members",
+          });
+        }
+      }
+
+      const removedMember = await removeWorkspaceMember(
+        workspaceId,
+        memberUserId,
+      );
+
+      if (!removedMember) {
+        return res.status(404).json({
+          status: "error",
+          message: "Workspace member not found",
+        });
+      }
+
+      res.status(200).json({
+        status: "success",
+        message: "Member removed successfully",
+        data: removedMember,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
 router.patch(
-  "/:workspaceId/members/:memberUserId/role", authMiddleware,
+  "/:workspaceId/members/:memberUserId/role",
+  authMiddleware,
   async (req: AuthRequest, res, next) => {
     try {
       const workspaceId = Number(req.params.workspaceId);
@@ -261,7 +321,7 @@ router.patch(
       }
 
       res.status(200).json({
-        status: "error",
+        status: "success",
         message: "Member role updated successfully",
         data: updatedMember,
       });
@@ -270,21 +330,5 @@ router.patch(
     }
   },
 );
-
-router.get("/mine", authMiddleware, async (req: AuthRequest, res, next) => {
-  try {
-    const userId = req.userId!;
-
-    const workspaces = await getUserWorkspaces(userId);
-
-    res.status(200).json({
-      status: "success",
-      total: workspaces.length,
-      data: workspaces,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
 
 export default router;

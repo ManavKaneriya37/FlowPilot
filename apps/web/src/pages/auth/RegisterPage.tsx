@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { register } from "../../services/auth.service";
+import axios from "axios";
 
 function RegisterPage() {
   const navigate = useNavigate();
@@ -39,10 +40,14 @@ function RegisterPage() {
         },
       });
     } catch (error) {
-      setError(
-        error.response?.data?.message ||
-          "Registration failed. Please try again.",
-      );
+      if (axios.isAxiosError(error)) {
+        setError(
+          error.response?.data?.message ||
+            "Registration failed. Please try again.",
+        );
+      } else {
+        setError("Something went wrong. Please try again.");
+      }
     } finally {
       setLoading(false);
     }

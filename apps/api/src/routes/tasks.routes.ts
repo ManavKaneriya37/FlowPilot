@@ -23,6 +23,8 @@ router.get("/", authMiddleware, async (req: AuthRequest, res, next) => {
     const limit = Number(req.query.limit) || 10;
     const status = req.query.status;
 
+    const { search } = req.query;
+
     if (
       !Number.isInteger(page) ||
       page <= 0 ||
@@ -47,11 +49,19 @@ router.get("/", authMiddleware, async (req: AuthRequest, res, next) => {
       });
     }
 
+    if (search !== undefined && typeof search !== "string") {
+      return res.status(400).json({
+        status: "error",
+        message: "Invalid search parameter",
+      });
+    }
+
     const result = await getUserTasks(
       userId,
       page,
       limit,
       typeof status === "string" ? status : undefined,
+      search,
     );
 
     res.status(200).json({
