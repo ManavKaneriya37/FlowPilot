@@ -153,7 +153,7 @@ function DashboardPage() {
         <button
           onClick={handleRefresh}
           disabled={refreshing}
-          className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-4 py-2 text-sm text-slate-300 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 cursor-pointer px-4 py-2 text-sm text-slate-300 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
           {refreshing ? "Refreshing..." : "Refresh"}
@@ -272,7 +272,7 @@ function DashboardPage() {
 
           <Link
             to="/workspaces"
-            className="text-sm text-blue-400 hover:text-blue-300"
+            className="text-sm text-blue-400 hover:text-blue-300 px-4 py-2 border rounded-xl border-gray-700 hover:bg-gray-900 transition"
           >
             View all
           </Link>
@@ -293,7 +293,8 @@ function DashboardPage() {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {workspaces.slice(0, 3).map((workspace) => (
-              <div
+              <Link
+                to={`/workspaces/${workspace.id}`}
                 key={workspace.id}
                 className="rounded-xl border border-slate-800 bg-slate-900 p-5"
               >
@@ -306,7 +307,7 @@ function DashboardPage() {
                 <p className="mt-3 text-xs text-slate-500">
                   Created {new Date(workspace.created_at).toLocaleDateString()}
                 </p>
-              </div>
+              </Link>
             ))}
           </div>
         )}
