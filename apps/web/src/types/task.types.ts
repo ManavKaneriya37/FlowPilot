@@ -29,3 +29,14 @@ export interface UpdateTaskData {
   description?: string,
   status?: 'pending' | 'in_progress' | 'completed'
 }
+
+export interface WorkspaceTasksResponse {
+  status: string;
+  pagination: {
+    page: number;
+    limit: number;
+    totalTasks: number;
+    totalPages: number;
+  },
+  data: Task[];
+}

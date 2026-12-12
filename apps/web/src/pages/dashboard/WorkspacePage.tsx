@@ -113,7 +113,7 @@ function WorkspacesPage() {
       </div>
 
       {successMessage && (
-        <div className="mb-6 rounded-xl border border-green-500/20 bg-green-500/10 p-4 text-sm text-green-400">
+        <div className="mb-6 rounded-xl border border-green-500/20 bg-emerald-700 p-4 text-sm text-green-400">
           {successMessage}
         </div>
       )}
